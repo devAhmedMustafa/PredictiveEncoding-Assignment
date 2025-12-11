@@ -1,4 +1,5 @@
 from image_loader import encode_image_3c_to_1c, load_image_as_array
+from Quantizer import Quantizer
 
 
 if __name__ == "__main__":
