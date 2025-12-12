@@ -21,12 +21,12 @@ class Quantizer:
     def quantize(self, error_value):
         for i, interval in enumerate(self.table):
             if interval[0] <= error_value < interval[1]:
-                return i, self.to_binary(i)
+                return i
             if i == self.levels - 1:
                 if interval[0] <= error_value <= interval[1]:
-                    return i, self.to_binary(i)
+                    return i
 
-        return -1, None
+        return -1
 
     def inverse_quantize(self, index):
         low, high = self.table[index]

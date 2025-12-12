@@ -1,15 +1,27 @@
 from PIL import Image
 from numpy import array
+import numpy as np
 
 def load_image_as_array(image_path) -> array:
 
     img = Image.open(image_path).convert("RGB")
     return array(img)
 
-def encode_image_3c_to_1c(image_array: array) -> array:
+def encode_image_3c_to_1c(image_array: array) -> np.ndarray:
     height, width, _ = image_array.shape
-    encoded_image = array([[encode_3c_to_1c(image_array[y, x]) for x in range(width)] for y in range(height)])
+    encoded_image = array([
+        [encode_3c_to_1c(image_array[y, x]) for x in range(width)] 
+        for y in range(height)
+        ], dtype=np.uint32)
     return encoded_image
+
+def decode_image_1c_to_3c(encoded_image: array) -> array:
+    height, width = encoded_image.shape
+    decoded_image = array([
+        [decode_1c_to_3c(encoded_image[y, x]) for x in range(width)] 
+        for y in range(height)
+        ], dtype=np.uint8)
+    return decoded_image
 
 def encode_3c_to_1c(pixel: array) -> int:
     r, g, b = pixel

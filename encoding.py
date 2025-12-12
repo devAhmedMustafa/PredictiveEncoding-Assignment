@@ -1,4 +1,6 @@
-from numpy import ndarray
+import math
+from Quantizer import Quantizer
+import numpy as np
 
 def predic_pixel(a: int, b: int, c: int) -> int:
     if c >= max(a, b):
@@ -8,31 +10,50 @@ def predic_pixel(a: int, b: int, c: int) -> int:
     else:
         return a + b - c
     
-def predicive_encoding_2d(image: ndarray) -> ndarray:
+def predicive_encoding_2d(image: np.ndarray) -> tuple[np.ndarray, Quantizer]:
     height, width = image.shape
-    encoded_image = ndarray((height, width), dtype=image.dtype)
+    difference = np.empty((height, width), dtype=np.int32)
+
+    min_val = math.inf
+    max_val = -math.inf
 
     for y in range(height):
         for x in range(width):
             if x == 0 or y == 0:
-                encoded_image[y, x] = image[y, x]
+                difference[y, x] = image[y, x]
             else:
                 a = image[y, x - 1]
                 b = image[y - 1, x]
                 c = image[y - 1, x - 1]
                 predicted = predic_pixel(a, b, c)
-                encoded_image[y, x] = (image[y, x] - predicted) % 256
+                difference[y, x] = (image[y, x] - predicted)
 
-    return encoded_image
+            if difference[y, x] < min_val:
+                min_val = difference[y, x]
+            if difference[y, x] > max_val:
+                max_val = difference[y, x]
 
+    quantizer = Quantizer(min_val, max_val)
+    quantized_difference = np.empty((height, width), dtype=difference.dtype)
 
-def predictive_decoding_2d(encoded_image: ndarray, quantizer=None) -> ndarray:
+    for y in range(height):
+        for x in range(width):
+            if x != 0 and y != 0:
+                diff = difference[y, x]
+                quantized_index = quantizer.quantize(diff)
+                quantized_difference[y, x] = quantized_index
+            else:
+                quantized_difference[y, x] = difference[y, x]
+
+    return quantized_difference, quantizer
+
+def predictive_decoding_2d(encoded_image: np.ndarray, quantizer: Quantizer) -> np.ndarray:
     """
     Reconstruct the image from encoded differences.
     If quantizer is provided, use inverse quantization.
     """
     height, width = encoded_image.shape
-    decoded_image = ndarray((height, width), dtype=encoded_image.dtype)
+    decoded_image = np.zeros((height, width), dtype=np.ndarray)
     
     for y in range(height):
         for x in range(width):
@@ -50,6 +71,7 @@ def predictive_decoding_2d(encoded_image: ndarray, quantizer=None) -> ndarray:
                 
                 # Get the encoded difference
                 encoded_diff = encoded_image[y, x]
+
                 
                 # If quantizer is provided, apply inverse quantization
                 if quantizer:
@@ -60,7 +82,6 @@ def predictive_decoding_2d(encoded_image: ndarray, quantizer=None) -> ndarray:
                     # No quantization, encoded_diff is the actual difference
                     decoded_value = (predicted + encoded_diff)
                 
-                # Keep in 0-255 range
-                decoded_image[y, x] = decoded_value % 256
+                decoded_image[y, x] = decoded_value
     
     return decoded_image
