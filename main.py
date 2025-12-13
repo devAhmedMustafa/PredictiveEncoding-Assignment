@@ -2,7 +2,8 @@
 import os
 import numpy as np
 from PIL import Image
-from encoding import predicive_encoding_2d, predictive_decoding_2d
+from encoding import predicive_encoding_2d
+from decoding import decode_from_compressed
 from image_loader import load_image_as_array
 from Quantizer import Quantizer
 
@@ -12,7 +13,7 @@ def compression_menu():
     print("COMPRESSION MENU")
     print("="*60)
     
-    # Get image name WITH EXTENSION
+    # Get image name
     image_name = input("Enter image filename (e.g., 'image.jpg'): ").strip()
     
     # Get the directory where main.py is located
@@ -63,18 +64,18 @@ def compression_menu():
             results = predicive_encoding_2d(channel, k_bits)
             rgb_results[name] = results
             
-            # Show quantization table for first channel only (as example)
+            # Show quantization table for first channel only
             if name == 'R':
                 print("\n" + "="*60)
                 print("QUANTIZATION TABLE")
                 print("="*60)
                 results['quantizer'].display_quantization_table()
         
-        # Save ONLY the 6 required RGB images
+        # Save ONLY the 5 required RGB images (not decompressed)
         print("\n" + "="*60)
         print("SAVING OUTPUT IMAGES")
         print("="*60)
-        save_required_images(rgb_results, image_array)
+        save_compression_images(rgb_results, image_array)
         
         # Calculate compression ratio
         original_size = os.path.getsize(image_path)
@@ -106,8 +107,8 @@ def compression_menu():
         print(f"Error during compression: {e}")
         return None
 
-def save_required_images(rgb_results, original_image, output_dir="output_images"):
-    """Save ONLY the 6 required RGB images as specified in requirements"""
+def save_compression_images(rgb_results, original_image, output_dir="output_images"):
+    """Save ONLY the 5 images during compression """
     # Get script directory
     script_dir = os.path.dirname(os.path.abspath(__file__))
     output_dir = os.path.join(script_dir, output_dir)
@@ -156,20 +157,14 @@ def save_required_images(rgb_results, original_image, output_dir="output_images"
         dequant_norm = np.zeros_like(dequant_rgb, dtype=np.uint8)
     Image.fromarray(dequant_norm).save(f"{output_dir}/De-quantized.png")
     
-    # 6. Decompressed Image
-    decompressed_rgb = np.stack([rgb_results['R']['decompressed'], 
-                                rgb_results['G']['decompressed'], 
-                                rgb_results['B']['decompressed']], axis=2).astype(np.uint8)
-    Image.fromarray(decompressed_rgb).save(f"{output_dir}/Decompressed.png")
-    
-    print(f"\n6 required images saved to '{output_dir}' directory:")
+    print(f"\n5 images saved to '{output_dir}' directory during compression:")
     print(f"1. Original.png")
     print(f"2. Predicted.png")
     print(f"3. Error.png")
     print(f"4. Quantized.png")
     print(f"5. De-quantized.png")
-    print(f"6. Decompressed.png")
-    print(f"\n(Note: Error, Quantized, and De-quantized images are normalized for visualization)")
+    print(f"\nDecompressed image will be saved ONLY when you choose Decompression from menu")
+    print(f"(Note: Error, Quantized, and De-quantized images are normalized for visualization)")
 
 def calculate_compression_ratio(original_size, height, width, k_bits):
     """Calculate theoretical compression ratio"""
@@ -188,7 +183,7 @@ def calculate_compression_ratio(original_size, height, width, k_bits):
     return ratio, compressed_bits
 
 def decompression_menu(compression_data):
-    """Handle decompression process"""
+    """Handle decompression process - ONLY reconstructs and saves decompressed image here"""
     if not compression_data:
         print("\nNo compression data available. Please compress an image first.")
         return
@@ -199,41 +194,29 @@ def decompression_menu(compression_data):
     
     rgb_results = compression_data['rgb_results']
     
-    print("Reconstructing image...")
+    print("Reconstructing image from compressed data...")
+    
+    # Reconstruct each channel from encoded data
     reconstructed_channels = []
     
     for channel in ['R', 'G', 'B']:
         encoded = rgb_results[channel]['encoded']
         quantizer = rgb_results[channel]['quantizer']
-        reconstructed = predictive_decoding_2d(encoded, quantizer)
+        reconstructed = decode_from_compressed(encoded, quantizer)
         reconstructed_channels.append(reconstructed)
     
     reconstructed_image = np.stack(reconstructed_channels, axis=2)
     
-    # Save decompressed image only (optional)
-    save_option = input("\nSave decompressed image? (y/n): ").strip().lower()
-    if save_option == 'y':
-        filename = input("Enter filename [default='decompressed_output.jpg']: ").strip()
-        if not filename:
-            filename = "decompressed_output.jpg"
-        
-        # Save in script directory
-        script_dir = os.path.dirname(os.path.abspath(__file__))
-        filepath = os.path.join(script_dir, filename)
-        Image.fromarray(reconstructed_image.astype(np.uint8)).save(filepath)
-        print(f"Decompressed image saved as {filename}")
+    # Save decompressed image in output_images directory
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    output_dir = os.path.join(script_dir, "output_images")
+    os.makedirs(output_dir, exist_ok=True)
     
-    # Calculate quality metrics
-    try:
-        mse = np.mean((compression_data['original_image'].astype(float) - 
-                      reconstructed_image.astype(float)) ** 2)
-        if mse > 0:
-            psnr = 10 * np.log10(255**2 / mse)
-            print(f"\nImage Quality Metrics:")
-            print(f"  Mean Squared Error (MSE): {mse:.2f}")
-            print(f"  Peak Signal-to-Noise Ratio (PSNR): {psnr:.2f} dB")
-    except:
-        pass
+    # Save Decompressed.png 
+    decompressed_path = f"{output_dir}/Decompressed.png"
+    Image.fromarray(reconstructed_image.astype(np.uint8)).save(decompressed_path)
+    print(f"\nDecompressed image saved as: {decompressed_path}")
+    
 
 def main():
     """Main menu system"""
@@ -241,7 +224,7 @@ def main():
     
     while True:
         print("\n" + "="*60)
-        print("PREDICTIVE IMAGE COMPRESSION SYSTEM")
+        print("PREDICTIVE IMAGE COMPRESSION")
         print("="*60)
         print("1. Compress Image")
         print("2. Decompress Image")
@@ -257,7 +240,7 @@ def main():
             decompression_menu(compression_data)
             
         elif choice == '3':
-            print("\nThank you for using the Predictive Image Compression System!")
+            print("\nThank you for using the Predictive Image Compression System")
             print("Goodbye!")
             break
             
